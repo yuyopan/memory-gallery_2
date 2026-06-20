@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>記憶的輪廓線｜臺北大學建國校區老照片募集</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg: #d2bb9d;
+    --bg-dark: #b8a080;
+    --bg-light: #e8d8be;
+    --text: #3a2e22;
+    --accent: #7a5c3a;
+    --accent2: #c49a6c;
+    --card-bg: rgba(255,250,240,0.92);
+    --shadow: rgba(90,60,30,0.25);
+  }
+
+  html, body {
+    width: 100%; min-height: 100vh;
+    background: var(--bg);
+    font-family: 'Georgia', 'Noto Serif TC', serif;
+    color: var(--text);
+    overflow-x: hidden;
+  }
+
+  /* ── Ripple canvas ── */
+  #ripple-canvas {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.35;
+  }
+
+  /* ── Header ── */
+  header {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 100;
+    padding: 18px 36px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    background: linear-gradient(to bottom, rgba(210,187,157,0.97) 60%, transparent);
+    backdrop-filter: blur(4px);
+  }
+
+  .header-title {
+    line-height: 1.2;
+  }
+
+  .header-title h1 {
+    font-size: 2rem;
+    font-weight: bold;
+    letter-spacing: 0.08em;
+    color: var(--text);
+    text-shadow: 1px 1px 0 rgba(255,255,255,0.4);
+  }
+
+  .header-title p {
+    font-size: 0.78rem;
+    letter-spacing: 0.2em;
+    color: var(--accent);
+    margin-top: 2px;
+    font-style: italic;
+  }
+
+  .header-actions {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
+
+  .upload-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--accent);
+    color: #fff8f0;
+    border: none;
+    padding: 10px 22px;
+    border-radius: 30px;
+    font-size: 0.88rem;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    font-family: inherit;
+    box-shadow: 0 3px 12px var(--shadow);
+  }
+  .upload-btn:hover {
+    background: var(--text);
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px var(--shadow);
+  }
+  .upload-btn svg { flex-shrink: 0; }
+
+  #file-input { display: none; }
+
+  /* ── Main content ── */
+  main {
+    position: relative;
+    z-index: 1;
+    padding: 120px 40px 80px;
+    min-height: 100vh;
+  }
+
+  /* ── Drop zone (empty state) ── */
+  #drop-zone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border: 2.5px dashed var(--accent2);
+    border-radius: 20px;
+    padding: 80px 40px;
+    text-align: center;
+    color: var(--accent);
+    transition: all 0.3s ease;
+    background: rgba(255,250,240,0.3);
+    cursor: pointer;
+    margin: 0 auto;
+    max-width: 700px;
+  }
+  #drop-zone.drag-over {
+    background: rgba(255,250,240,0.6);
+    border-color: var(--accent);
+    transform: scale(1.02);
+  }
+  #drop-zone.hidden { display: none; }
+
+  #drop-zone .drop-icon {
+    font-size: 4rem;
+    margin-bottom: 20px;
+    animation: float 3s ease-in-out infinite;
+  }
+  #drop-zone h2 { font-size: 1.4rem; margin-bottom: 10px; }
+  #drop-zone p { font-size: 0.88rem; opacity: 0.7; line-height: 1.8; }
+
+  /* ── Photo grid ── */
+  #gallery {
+    column-count: 3;
+    column-gap: 24px;
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+
+  @media (max-width: 900px) { #gallery { column-count: 2; } }
+  @media (max-width: 560px) { #gallery { column-count: 1; } }
+
+  .photo-card {
+    break-inside: avoid;
+    margin-bottom: 24px;
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--card-bg);
+    box-shadow: 0 6px 24px var(--shadow);
+    cursor: pointer;
+    position: relative;
+    transform-origin: center;
+    animation: card-float linear infinite;
+    transition: transform 0.45s cubic-bezier(0.23,1,0.32,1),
+                box-shadow 0.45s cubic-bezier(0.23,1,0.32,1),
+                z-index 0s;
+    will-change: transform;
+  }
+
+  .photo-card:hover {
+    transform: scale(1.06) translateY(-8px) rotate(var(--tilt, 0deg)) !important;
+    box-shadow: 0 20px 50px rgba(90,60,30,0.38);
+    z-index: 10;
+    animation-play-state: paused;
+  }
+
+  .photo-card img {
+    width: 100%;
+    display: block;
+    transition: filter 0.4s ease;
+    filter: sepia(0.15) contrast(0.95) brightness(0.98);
+  }
+  .photo-card:hover img {
+    filter: sepia(0) contrast(1) brightness(1.02);
+  }
+
+  .photo-caption {
+    padding: 12px 16px;
+    font-size: 0.8rem;
+    color: var(--accent);
+    letter-spacing: 0.05em;
+    border-top: 1px solid rgba(180,150,100,0.2);
+    background: rgba(255,252,245,0.9);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .photo-caption .year {
+    font-size: 0.72rem;
+    color: var(--bg-dark);
+    font-style: italic;
+  }
+
+  /* Ripple overlay on card click */
+  .card-ripple {
+    position: absolute;
+    border-radius: 50%;
+    background: rgba(210,187,157,0.5);
+    transform: scale(0);
+    animation: card-ripple-anim 0.7s ease-out forwards;
+    pointer-events: none;
+  }
+  @keyframes card-ripple-anim {
+    to { transform: scale(4); opacity: 0; }
+  }
+
+  /* ── Counter badge ── */
+  #count-badge {
+    position: fixed;
+    bottom: 30px; right: 30px;
+    background: var(--accent);
+    color: #fff8f0;
+    border-radius: 50px;
+    padding: 10px 20px;
+    font-size: 0.82rem;
+    letter-spacing: 0.1em;
+    box-shadow: 0 4px 16px var(--shadow);
+    z-index: 100;
+    opacity: 0;
+    transition: opacity 0.4s;
+  }
+  #count-badge.visible { opacity: 1; }
+
+  /* ── Lightbox ── */
+  #lightbox {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    background: rgba(30,20,10,0.88);
+    backdrop-filter: blur(8px);
+    align-items: center;
+    justify-content: center;
+    cursor: zoom-out;
+  }
+  #lightbox.open { display: flex; }
+
+  #lightbox img {
+    max-width: 90vw;
+    max-height: 88vh;
+    border-radius: 8px;
+    box-shadow: 0 20px 80px rgba(0,0,0,0.6);
+    animation: lb-in 0.35s cubic-bezier(0.23,1,0.32,1);
+  }
+  @keyframes lb-in {
+    from { opacity: 0; transform: scale(0.85); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  #lb-close {
+    position: fixed;
+    top: 24px; right: 30px;
+    color: rgba(255,255,255,0.7);
+    font-size: 2rem;
+    cursor: pointer;
+    z-index: 201;
+    transition: color 0.2s;
+  }
+  #lb-close:hover { color: #fff; }
+
+  /* ── Animations ── */
+  @keyframes float {
+    0%, 100% { transform: translateY(0px) rotate(var(--tilt,0deg)); }
+    50%       { transform: translateY(var(--float-y, -6px)) rotate(var(--tilt,0deg)); }
+  }
+
+  @keyframes card-float {
+    0%, 100% { transform: translateY(0) rotate(var(--tilt,0deg)); }
+    50%       { transform: translateY(var(--float-y,-5px)) rotate(var(--tilt,0deg)); }
+  }
+
+  @keyframes fade-in-up {
+    from { opacity: 0; transform: translateY(30px) scale(0.95); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  .photo-card { animation: fade-in-up 0.5s ease backwards, card-float linear infinite; }
+
+  /* decorative grain overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 500;
+    opacity: 0.6;
+    mix-blend-mode: multiply;
+  }
+
+  /* scroll hint */
+  .hint {
+    text-align: center;
+    color: var(--accent);
+    font-size: 0.75rem;
+    letter-spacing: 0.2em;
+    padding: 20px 0 40px;
+    opacity: 0.6;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="ripple-canvas"></canvas>
+
+<header>
+  <div class="header-title">
+    <h1>記憶的輪廓線</h1>
+    <p>臺北大學建國校區老照片募集</p>
+  </div>
+  <div class="header-actions">
+    <button class="upload-btn" onclick="document.getElementById('file-input').click()">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+        <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+        <polyline points="17 8 12 3 7 8"/>
+        <line x1="12" y1="3" x2="12" y2="15"/>
+      </svg>
+      上傳老照片
+    </button>
+    <input type="file" id="file-input" accept="image/*" multiple>
+  </div>
+</header>
+
+<main>
+  <div id="drop-zone">
+    <div class="drop-icon">📷</div>
+    <h2>拖放老照片到這裡</h2>
+    <p>或點擊上方「上傳老照片」按鈕<br>
+    支援 JPG、PNG、HEIC 等格式<br>
+    讓記憶重新流動</p>
+  </div>
+
+  <div id="gallery"></div>
+  <div class="hint" id="hint" style="display:none">點擊照片放大 ｜ 滑鼠懸停感受水流</div>
+</main>
+
+<div id="count-badge">已收藏 <span id="count">0</span> 張記憶</div>
+
+<div id="lightbox">
+  <span id="lb-close" onclick="closeLightbox()">✕</span>
+  <img id="lb-img" src="" alt="">
+</div>
+
+<script>
+// ══════════════════════════════════════════
+//  WATER RIPPLE CANVAS
+// ══════════════════════════════════════════
+const canvas = document.getElementById('ripple-canvas');
+const ctx = canvas.getContext('2d');
+let W, H, cols, rows, grid1, grid2;
+const DAMP = 0.985, CELL = 6;
+
+function initRipple() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  cols = Math.ceil(W / CELL) + 2;
+  rows = Math.ceil(H / CELL) + 2;
+  grid1 = new Float32Array(cols * rows);
+  grid2 = new Float32Array(cols * rows);
+}
+
+function rippleAt(x, y, strength = 200) {
+  const cx = Math.floor(x / CELL);
+  const cy = Math.floor(y / CELL);
+  if (cx >= 0 && cx < cols && cy >= 0 && cy < rows)
+    grid1[cy * cols + cx] += strength;
+}
+
+let lastMouse = { x: 0, y: 0 };
+document.addEventListener('mousemove', e => {
+  const dx = e.clientX - lastMouse.x, dy = e.clientY - lastMouse.y;
+  if (Math.abs(dx) + Math.abs(dy) > 8) {
+    rippleAt(e.clientX, e.clientY, 80);
+    lastMouse = { x: e.clientX, y: e.clientY };
+  }
+});
+document.addEventListener('click', e => rippleAt(e.clientX, e.clientY, 300));
+
+// random drips
+function randomDrip() {
+  rippleAt(Math.random() * W, Math.random() * H, 60 + Math.random() * 80);
+  setTimeout(randomDrip, 600 + Math.random() * 1800);
+}
+setTimeout(randomDrip, 800);
+
+function stepRipple() {
+  for (let y = 1; y < rows - 1; y++) {
+    for (let x = 1; x < cols - 1; x++) {
+      const i = y * cols + x;
+      grid2[i] = (
+        grid1[(y-1)*cols+x] + grid1[(y+1)*cols+x] +
+        grid1[y*cols+x-1]   + grid1[y*cols+x+1]
+      ) / 2 - grid2[i];
+      grid2[i] *= DAMP;
+    }
+  }
+  [grid1, grid2] = [grid2, grid1];
+}
+
+function drawRipple() {
+  const imageData = ctx.createImageData(W, H);
+  const data = imageData.data;
+  // Sample color derived from #d2bb9d
+  const r0=210, g0=187, b0=157;
+
+  for (let y = 0; y < H; y++) {
+    const gy = Math.floor(y / CELL);
+    for (let x = 0; x < W; x++) {
+      const gx = Math.floor(x / CELL);
+      const val = grid1[Math.min(gy, rows-1) * cols + Math.min(gx, cols-1)];
+      const i = (y * W + x) * 4;
+      const bright = Math.max(-1, Math.min(1, val * 0.003));
+      data[i]   = r0 + bright * 30;
+      data[i+1] = g0 + bright * 25;
+      data[i+2] = b0 + bright * 20;
+      data[i+3] = Math.abs(val) > 0.5 ? Math.min(255, Math.abs(val) * 18) : 0;
+    }
+  }
+  ctx.putImageData(imageData, 0, 0);
+}
+
+function loop() {
+  stepRipple();
+  stepRipple();
+  drawRipple();
+  requestAnimationFrame(loop);
+}
+
+window.addEventListener('resize', initRipple);
+initRipple();
+loop();
+
+// ══════════════════════════════════════════
+//  GALLERY
+// ══════════════════════════════════════════
+const gallery = document.getElementById('gallery');
+const dropZone = document.getElementById('drop-zone');
+const badge    = document.getElementById('count-badge');
+const countEl  = document.getElementById('count');
+const hint     = document.getElementById('hint');
+let photoCount = 0;
+
+const CAPTIONS = [
+  '校園一隅', '課堂時光', '青春印記', '故人舊影',
+  '歲月留痕', '往昔風景', '記憶碎片', '光陰似箭'
+];
+
+function addPhoto(src, filename) {
+  photoCount++;
+  countEl.textContent = photoCount;
+  badge.classList.add('visible');
+  dropZone.classList.add('hidden');
+  hint.style.display = 'block';
+
+  const tilt = (Math.random() - 0.5) * 1.8;
+  const floatY = -(4 + Math.random() * 8);
+  const delay  = Math.random() * 0.4;
+  const dur    = 3.5 + Math.random() * 2.5;
+  const caption = CAPTIONS[Math.floor(Math.random() * CAPTIONS.length)];
+  const name = filename ? filename.replace(/\.[^.]+$/, '') : caption;
+
+  const card = document.createElement('div');
+  card.className = 'photo-card';
+  card.style.cssText = `
+    --tilt: ${tilt}deg;
+    --float-y: ${floatY}px;
+    animation-delay: ${delay}s, ${delay}s;
+    animation-duration: 0.5s, ${dur}s;
+  `;
+
+  const img = document.createElement('img');
+  img.src = src;
+  img.alt = name;
+  img.loading = 'lazy';
+
+  const cap = document.createElement('div');
+  cap.className = 'photo-caption';
+  cap.innerHTML = `<span>${name}</span><span class="year">#${photoCount}</span>`;
+
+  card.appendChild(img);
+  card.appendChild(cap);
+  gallery.appendChild(card);
+
+  // click: ripple + lightbox
+  card.addEventListener('click', e => {
+    const rect = card.getBoundingClientRect();
+    const ripple = document.createElement('div');
+    ripple.className = 'card-ripple';
+    ripple.style.cssText = `
+      width: 60px; height: 60px;
+      left: ${e.clientX - rect.left - 30}px;
+      top: ${e.clientY - rect.top - 30}px;
+    `;
+    card.appendChild(ripple);
+    ripple.addEventListener('animationend', () => ripple.remove());
+
+    openLightbox(src);
+  });
+}
+
+// ── File handling ──
+function handleFiles(files) {
+  [...files].forEach(file => {
+    if (!file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = e => addPhoto(e.target.result, file.name);
+    reader.readAsDataURL(file);
+  });
+}
+
+document.getElementById('file-input').addEventListener('change', e => {
+  handleFiles(e.target.files);
+  e.target.value = '';
+});
+
+// drag & drop on whole page
+document.addEventListener('dragover', e => {
+  e.preventDefault();
+  dropZone.classList.add('drag-over');
+});
+document.addEventListener('dragleave', e => {
+  if (!e.relatedTarget) dropZone.classList.remove('drag-over');
+});
+document.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('drag-over');
+  handleFiles(e.dataTransfer.files);
+});
+
+dropZone.addEventListener('click', () => document.getElementById('file-input').click());
+
+// ── Lightbox ──
+function openLightbox(src) {
+  document.getElementById('lb-img').src = src;
+  document.getElementById('lightbox').classList.add('open');
+}
+function closeLightbox() {
+  document.getElementById('lightbox').classList.remove('open');
+}
+document.getElementById('lightbox').addEventListener('click', e => {
+  if (e.target !== document.getElementById('lb-img')) closeLightbox();
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeLightbox();
+});
+
+// ── Staggered float: re-sync on scroll ──
+window.addEventListener('scroll', () => {
+  document.querySelectorAll('.photo-card').forEach(card => {
+    card.style.animationPlayState = 'running';
+  });
+});
+</script>
+</body>
+</html>
